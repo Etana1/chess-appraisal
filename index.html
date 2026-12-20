@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chess Appraisal — Stockfish Game Review</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body data-board-theme="green">
+  <div class="app">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">♞</span>
+        <div>
+          <h1>Chess Appraisal</h1>
+          <p class="subtitle">Stockfish Game Review &amp; Move Ratings</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="control-group" role="group" aria-label="Board theme">
+          <span class="control-label">Board</span>
+          <div class="theme-switcher">
+            <button class="theme-btn active" data-theme="green" title="Green / Cream">
+              <span class="swatch swatch-green"></span>Green
+            </button>
+            <button class="theme-btn" data-theme="wood" title="Brown / Wood">
+              <span class="swatch swatch-wood"></span>Wood
+            </button>
+            <button class="theme-btn" data-theme="blue" title="Blue / White">
+              <span class="swatch swatch-blue"></span>Blue
+            </button>
+          </div>
+        </div>
+
+        <button id="soundToggleBtn" class="icon-btn" title="Toggle move sound effects" aria-pressed="true">
+          <span id="soundIcon">🔊</span>
+          <span class="btn-text">Sound</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main 3-Column Workspace -->
+    <main class="workspace">
+      <!-- Left Panel: Input & Engine Controls -->
+      <section class="panel input-panel" aria-label="Game input and analysis settings">
+        <div class="panel-header">
+          <h2>Load Game</h2>
+          <button id="sampleGameBtn" class="link-btn" type="button">Load Sample Game</button>
+        </div>
+
+        <label class="field-label" for="pgnInput">Paste PGN or move list</label>
+        <textarea
+          id="pgnInput"
+          rows="7"
+          placeholder="Example:&#10;1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. b4 Bxb4 5. c3 Ba5..."
+          spellcheck="false"
+        ></textarea>
+
+        <details class="fen-details">
+          <summary>Optional starting FEN</summary>
+          <input
+            id="fenInput"
+            type="text"
+            placeholder="Leave blank for standard starting position"
+            spellcheck="false"
+          />
+        </details>
+
+        <div class="input-actions">
+          <button id="loadGameBtn" class="btn btn-secondary" type="button">Load Board</button>
+          <button id="analyzeBtn" class="btn btn-primary" type="button">Analyze Game</button>
+        </div>
+
+        <div class="depth-row">
+          <label class="field-label" for="depthSelect">Stockfish Depth</label>
+          <select id="depthSelect">
+            <option value="10">Fast (Depth 10)</option>
+            <option value="14" selected>Balanced (Depth 14)</option>
+            <option value="18">Deep (Depth 18)</option>
+          </select>
+        </div>
+
+        <div id="statusBox" class="status-box" aria-live="polite">
+          <div class="status-header">
+            <span id="statusText">Paste a game and click <strong>Analyze Game</strong>.</span>
+            <button id="cancelBtn" class="btn-cancel hidden" type="button">Cancel</button>
+          </div>
+          <div id="progressWrap" class="progress-wrap hidden">
+            <div id="progressBar" class="progress-bar"></div>
+          </div>
+        </div>
+
+        <div id="errorBox" class="error-box hidden" role="alert"></div>
+
+        <!-- Accuracy & Breakdown Summary -->
+        <div id="summaryCard" class="summary-card hidden">
+          <h3>Review Summary</h3>
+          <div class="accuracy-row">
+            <div class="accuracy-pill white-pill">
+              <span class="acc-side">White</span>
+              <span id="whiteAccuracy" class="acc-value">—</span>
+            </div>
+            <div class="accuracy-pill black-pill">
+              <span class="acc-side">Black</span>
+              <span id="blackAccuracy" class="acc-value">—</span>
+            </div>
+          </div>
+          <table class="breakdown-table" aria-label="Move rating counts">
+            <thead>
+              <tr>
+                <th>Rating</th>
+                <th class="num">W</th>
+                <th class="num">B</th>
+              </tr>
+            </thead>
+            <tbody id="breakdownBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Center Stage: Eval Bar + Board + Controls -->
+      <section class="board-stage" aria-label="Chess board and evaluation">
+        <div class="player-bar top-player">
+          <span class="player-dot" id="topPlayerDot"></span>
+          <span id="topPlayerName">Black</span>
+          <span id="topPlayerMeta" class="player-meta"></span>
+        </div>
+
+        <div class="board-row">
+          <!-- Vertical Evaluation Bar -->
+          <div class="eval-bar-wrap" title="Evaluation (from White's perspective)">
+            <div id="evalBar" class="eval-bar">
+              <div id="evalFillWhite" class="eval-fill-white" style="height: 50%;"></div>
+              <span id="evalLabelTop" class="eval-label eval-label-top"></span>
+              <span id="evalLabelBottom" class="eval-label eval-label-bottom">0.0</span>
+            </div>
+          </div>
+
+          <!-- Chess Board Wrapper -->
+          <div class="board-container">
+            <div id="board" class="board" role="grid" aria-label="Chess board"></div>
+            <svg id="arrowLayer" class="arrow-layer" viewBox="0 0 800 800" aria-hidden="true">
+              <defs>
+                <marker id="bestArrowHead" markerWidth="4" markerHeight="4" refX="2.2" refY="2" orient="auto">
+                  <path d="M0,0 L4,2 L0,4 Z" fill="rgba(52, 211, 153, 0.92)" />
+                </marker>
+              </defs>
+              <g id="arrowGroup"></g>
+            </svg>
+            <div id="badgeLayer" class="badge-layer" aria-hidden="true"></div>
+          </div>
+        </div>
+
+        <div class="player-bar bottom-player">
+          <span class="player-dot" id="bottomPlayerDot"></span>
+          <span id="bottomPlayerName">White</span>
+          <span id="bottomPlayerMeta" class="player-meta"></span>
+        </div>
+
+        <!-- Playback Controls -->
+        <div class="playback-controls">
+          <button id="firstBtn" class="nav-btn" title="Start of game (Up arrow)" aria-label="Go to start">⏮</button>
+          <button id="prevBtn" class="nav-btn" title="Previous move (Left arrow)" aria-label="Previous move">◀</button>
+          <button id="nextBtn" class="nav-btn" title="Next move (Right arrow)" aria-label="Next move">▶</button>
+          <button id="lastBtn" class="nav-btn" title="End of game (Down arrow)" aria-label="Go to end">⏭</button>
+          <button id="flipBtn" class="nav-btn flip-btn" title="Flip board (F)" aria-label="Flip board">⇅ Flip</button>
+        </div>
+
+        <div class="keyboard-hint">Tip: Use ← → arrow keys to step moves, ↑ ↓ to jump, F to flip board.</div>
+      </section>
+
+      <!-- Right Panel: Eval Graph, Active Move Card & Move List -->
+      <section class="panel review-panel" aria-label="Move list and evaluation graph">
+        <div class="panel-header">
+          <h2>Appraisal</h2>
+          <span id="moveCounter" class="move-counter">Move 0 / 0</span>
+        </div>
+
+        <!-- Active Move Appraisal Card -->
+        <div id="moveCard" class="move-card">
+          <div class="move-card-top">
+            <span id="moveCardBadge" class="rating-chip chip-idle">Start</span>
+            <span id="moveCardTitle" class="move-card-title">Starting Position</span>
+            <span id="moveCardEval" class="move-card-eval">0.0</span>
+          </div>
+          <p id="moveCardDetail" class="move-card-detail">
+            Load a game and run Stockfish analysis to see move-by-move ratings.
+          </p>
+        </div>
+
+        <!-- Clickable Evaluation Graph -->
+        <div class="graph-card">
+          <div class="graph-header">
+            <span>Evaluation Graph</span>
+            <span class="graph-hint">Click to jump</span>
+          </div>
+          <svg id="evalGraph" class="eval-graph" viewBox="0 0 360 96" preserveAspectRatio="none" role="img" aria-label="Evaluation graph across game moves">
+            <rect x="0" y="0" width="360" height="96" fill="#0b1220" rx="6"></rect>
+            <line x1="0" y1="48" x2="360" y2="48" stroke="rgba(148,163,184,0.35)" stroke-dasharray="3,3" stroke-width="1"></line>
+            <path id="graphAreaWhite" d="" fill="rgba(241,245,249,0.22)"></path>
+            <path id="graphLine" d="" fill="none" stroke="#94a3b8" stroke-width="1.8"></path>
+            <g id="graphDots"></g>
+            <line id="graphCursor" x1="0" y1="0" x2="0" y2="96" stroke="#38bdf8" stroke-width="1.5" visibility="hidden"></line>
+          </svg>
+        </div>
+
+        <!-- Move List -->
+        <div class="movelist-wrap">
+          <table class="movelist-table" aria-label="Game moves">
+            <thead>
+              <tr>
+                <th class="col-num">#</th>
+                <th>White</th>
+                <th>Black</th>
+              </tr>
+            </thead>
+            <tbody id="moveListBody">
+              <tr>
+                <td colspan="3" class="empty-moves">No moves loaded yet.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- CDN Dependencies -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+
+  <!-- App Modules -->
+  <script src="pieces.js"></script>
+  <script src="sound.js"></script>
+  <script src="classifier.js"></script>
+  <script src="engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
