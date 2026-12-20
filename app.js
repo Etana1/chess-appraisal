@@ -661,74 +661,101 @@
     renderAll();
 
     try {
-      await state.engine.init();
       const totalPos = state.positions.length;
-      const fenCache = new Map();
+      const fenToIndices = new Map();
+      const tasks = [];
+      let completedCount = 0;
 
+      const classifyPair = (moveIdx) => {
+        if (moveIdx < 1 || moveIdx >= totalPos) return;
+        const prevRes = state.posAnalyses[moveIdx - 1];
+        const currRes = state.posAnalyses[moveIdx];
+        if (!prevRes || !currRes) return;
+
+        const pos = state.positions[moveIdx];
+        const prevFen = state.positions[moveIdx - 1].fen;
+        const cls = MoveClassifier.classifyMove({
+          color: pos.move.color,
+          beforeFen: prevFen,
+          move: pos.move,
+          beforeEval: prevRes.eval,
+          secondEval: prevRes.secondEval,
+          afterEval: currRes.eval,
+          bestMoveUci: prevRes.bestMove
+        });
+
+        pos.analysis = {
+          ...cls,
+          bestMoveUci: prevRes.bestMove,
+          bestMoveSan: uciToSan(prevFen, prevRes.bestMove)
+        };
+      };
+
+      const applyResultAt = (idx, result) => {
+        state.posAnalyses[idx] = result;
+        completedCount++;
+        classifyPair(idx);
+        classifyPair(idx + 1);
+      };
+
+      // Handle terminal positions (mate/draw) instantly and group repeated FENs
       for (let i = 0; i < totalPos; i++) {
-        if (state.cancelRequested) break;
-
         const pos = state.positions[i];
-        setStatus(`Analyzing position <strong>${i + 1} / ${totalPos}</strong> at depth ${depth}...`);
-
-        let result;
         const posChess = new Chess(pos.fen);
         if (posChess.in_checkmate()) {
-          // Side to move is checkmated, so the opposite color won
           const winner = posChess.turn() === "w" ? "b" : "w";
-          result = {
+          applyResultAt(i, {
             bestMove: null,
             eval: { type: "mate", value: winner === "w" ? 1 : -1 },
             secondEval: null,
             pv: []
-          };
+          });
         } else if (posChess.in_stalemate() || posChess.in_draw()) {
-          result = {
+          applyResultAt(i, {
             bestMove: null,
             eval: { type: "cp", value: 0 },
             secondEval: null,
             pv: []
-          };
-        } else if (fenCache.has(pos.fen)) {
-          result = fenCache.get(pos.fen);
-        } else {
-          result = await state.engine.analyzePosition(pos.fen, depth, maxMoveTimeMs);
-          fenCache.set(pos.fen, result);
-        }
-        if (state.cancelRequested) break;
-
-        state.posAnalyses[i] = result;
-
-        // Classify the move leading into this position (i >= 1)
-        if (i >= 1 && state.posAnalyses[i - 1]) {
-          const prevRes = state.posAnalyses[i - 1];
-          const prevFen = state.positions[i - 1].fen;
-          const cls = MoveClassifier.classifyMove({
-            color: pos.move.color,
-            beforeFen: prevFen,
-            move: pos.move,
-            beforeEval: prevRes.eval,
-            secondEval: prevRes.secondEval,
-            afterEval: result.eval,
-            bestMoveUci: prevRes.bestMove
           });
-
-          pos.analysis = {
-            ...cls,
-            bestMoveUci: prevRes.bestMove,
-            bestMoveSan: uciToSan(prevFen, prevRes.bestMove)
-          };
+        } else if (fenToIndices.has(pos.fen)) {
+          fenToIndices.get(pos.fen).push(i);
+        } else {
+          fenToIndices.set(pos.fen, [i]);
+          tasks.push({ index: i, fen: pos.fen });
         }
-
-        const pct = ((i + 1) / totalPos) * 100;
-        setProgress(pct, true);
-        renderAll();
       }
 
+      const desiredWorkers = Math.min(state.engine.maxPoolSize, Math.max(1, tasks.length));
+      setStatus(`Starting <strong>${desiredWorkers}</strong> Stockfish CPU workers...`);
+      await state.engine.init(desiredWorkers);
       if (state.cancelRequested) {
-        setStatus("Analysis cancelled. Showing completed moves so far.");
+        setStatus("Analysis cancelled.");
       } else {
-        setStatus(`Appraisal complete! <strong>${totalPos - 1}</strong> moves rated at depth ${depth}.`);
+        const activeCount = Math.min(state.engine.poolSize, tasks.length);
+        setStatus(`Analyzing <strong>${completedCount} / ${totalPos}</strong> positions (${activeCount} CPU workers)...`);
+        setProgress((completedCount / totalPos) * 100, true);
+        renderAll();
+
+        await state.engine.analyzeBatch(tasks, depth, maxMoveTimeMs, {
+          isCancelled: () => state.cancelRequested,
+          onResult: (primaryIdx, result) => {
+            const fen = state.positions[primaryIdx].fen;
+            const matchingIndices = fenToIndices.get(fen) || [primaryIdx];
+            for (const idx of matchingIndices) {
+              applyResultAt(idx, result);
+            }
+            const pct = (completedCount / totalPos) * 100;
+            setProgress(pct, true);
+            setStatus(`Analyzing <strong>${completedCount} / ${totalPos}</strong> positions (${activeCount} CPU workers)...`);
+            renderAll();
+          }
+        });
+
+        if (state.cancelRequested) {
+          setStatus("Analysis cancelled. Showing completed moves so far.");
+        } else {
+          setStatus(`Appraisal complete! <strong>${totalPos - 1}</strong> moves rated at depth ${depth} (${activeCount} CPU workers).`);
+        }
       }
     } catch (err) {
       if (state.cancelRequested || err.message === "Analysis cancelled") {
