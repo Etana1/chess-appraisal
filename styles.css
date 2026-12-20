@@ -11,16 +11,17 @@
   --primary-hover: #16a34a;
   --danger: #ef4444;
 
-  /* Rating colors */
-  --r-brilliant: #2dd4bf;
-  --r-great: #3b82f6;
-  --r-book: #d6a56d;
-  --r-best: #22c55e;
-  --r-excellent: #86efac;
-  --r-good: #a3e635;
-  --r-ok: #94a3b8;
-  --r-mistake: #f59e0b;
-  --r-blunder: #ef4444;
+  /* Rating colors (matched to Chess.com move review icons) */
+  --r-brilliant: #26c2a3;
+  --r-great: #6b92b9;
+  --r-book: #a88865;
+  --r-best: #81b64c;
+  --r-excellent: #81b64c;
+  --r-good: #96af8b;
+  --r-ok: #9e9e9e;
+  --r-mistake: #f5a255;
+  --r-miss: #f06a5c;
+  --r-blunder: #e6392e;
 
   /* Default Board Theme: Green / Cream */
   --sq-light: #eeeed2;
@@ -736,13 +737,17 @@ select {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
-  font-weight: 900;
-  color: #0b1220;
+  color: #fff;
   border: 2px solid #fff;
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
   transform: translate(15%, -15%);
   animation: badgePop 0.18s ease-out;
+}
+
+.board-badge svg {
+  width: 20px;
+  height: 20px;
+  display: block;
 }
 
 @keyframes badgePop {
@@ -882,16 +887,24 @@ select {
   text-transform: uppercase;
 }
 
-.chip-idle      { background: #383838; color: #e2e8f0; }
-.chip-brilliant { background: var(--r-brilliant); color: #042f2e; }
-.chip-great     { background: var(--r-great); color: #eff6ff; }
-.chip-book      { background: var(--r-book); color: #2b1806; }
-.chip-best      { background: var(--r-best); color: #052e16; }
-.chip-excellent { background: var(--r-excellent); color: #052e16; }
-.chip-good      { background: var(--r-good); color: #1a2e05; }
-.chip-ok        { background: var(--r-ok); color: #0f172a; }
-.chip-mistake   { background: var(--r-mistake); color: #451a03; }
-.chip-blunder   { background: var(--r-blunder); color: #fef2f2; }
+.rating-chip svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+  flex-shrink: 0;
+}
+
+.chip-idle      { background: #383838; color: #f0f0f0; }
+.chip-brilliant { background: var(--r-brilliant); color: #fff; }
+.chip-great     { background: var(--r-great); color: #fff; }
+.chip-book      { background: var(--r-book); color: #fff; }
+.chip-best      { background: var(--r-best); color: #fff; }
+.chip-excellent { background: var(--r-excellent); color: #fff; }
+.chip-good      { background: var(--r-good); color: #fff; }
+.chip-ok        { background: var(--r-ok); color: #fff; }
+.chip-mistake   { background: var(--r-mistake); color: #fff; }
+.chip-miss      { background: var(--r-miss); color: #fff; }
+.chip-blunder   { background: var(--r-blunder); color: #fff; }
 
 /* Eval Graph */
 .graph-card {
@@ -989,13 +1002,16 @@ select {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 3px;
-  border-radius: 999px;
-  font-family: system-ui, sans-serif;
-  font-size: 10px;
-  font-weight: 800;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.mini-badge svg {
+  width: 13px;
+  height: 13px;
+  display: block;
 }
 
 .empty-moves {

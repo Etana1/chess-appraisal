@@ -11,7 +11,7 @@
 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0`;
 
   const STANDARD_START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-  const RATING_ORDER = ["brilliant", "great", "book", "best", "excellent", "good", "ok", "mistake", "blunder"];
+  const RATING_ORDER = ["brilliant", "great", "book", "best", "excellent", "good", "ok", "mistake", "miss", "blunder"];
   const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
 
   // State
@@ -446,7 +446,7 @@
       badge.style.background = meta.color;
       badge.style.left = `${(col + 1) * 12.5 - 3.2}%`;
       badge.style.top = `${row * 12.5 + 0.6}%`;
-      badge.textContent = meta.symbol;
+      badge.innerHTML = meta.iconSvg || meta.symbol;
       badge.title = `${meta.label} (${pos.san})`;
       el.badgeLayer.appendChild(badge);
     }
@@ -495,7 +495,7 @@
 
       const { meta, note, bestMoveSan, isBestMove, winLoss } = ex.analysis;
       el.moveCardBadge.className = `rating-chip ${meta.chip}`;
-      el.moveCardBadge.textContent = `${meta.symbol} ${meta.label}`;
+      el.moveCardBadge.innerHTML = `${meta.iconSvg || ""}<span>${meta.label}</span>`;
       let detail = note;
       if (!isBestMove && bestMoveSan) {
         detail += ` Best was ${bestMoveSan}`;
@@ -541,7 +541,7 @@
 
     const { meta, note, bestMoveSan, isBestMove, winLoss } = pos.analysis;
     el.moveCardBadge.className = `rating-chip ${meta.chip}`;
-    el.moveCardBadge.textContent = `${meta.symbol} ${meta.label}`;
+    el.moveCardBadge.innerHTML = `${meta.iconSvg || ""}<span>${meta.label}</span>`;
 
     let detail = note;
     if (!isBestMove && bestMoveSan) {
@@ -587,7 +587,7 @@
           if (pos.analysis?.meta) {
             const badge = document.createElement("span");
             badge.className = `mini-badge ${pos.analysis.meta.chip}`;
-            badge.textContent = pos.analysis.meta.symbol;
+            badge.innerHTML = pos.analysis.meta.iconSvg || pos.analysis.meta.symbol;
             badge.title = pos.analysis.meta.label;
             btn.appendChild(badge);
           }
@@ -652,7 +652,7 @@
     el.graphDots.innerHTML = "";
     for (const p of pts) {
       const rating = state.positions[p.idx]?.analysis?.rating;
-      if (rating === "brilliant" || rating === "great" || rating === "mistake" || rating === "blunder") {
+      if (rating === "brilliant" || rating === "great" || rating === "mistake" || rating === "miss" || rating === "blunder") {
         const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
         dot.setAttribute("cx", p.x.toFixed(1));
         dot.setAttribute("cy", p.y.toFixed(1));
