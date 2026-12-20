@@ -61,6 +61,10 @@ html, body {
   min-height: 100vh;
 }
 
+html {
+  scrollbar-gutter: stable;
+}
+
 .app {
   width: 100%;
   max-width: none;
@@ -236,6 +240,7 @@ html, body {
   padding: 12px;
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
 
 .panel-header {
@@ -566,6 +571,7 @@ select {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
+  contain: strict;
 }
 
 .eval-fill-white {
@@ -797,6 +803,9 @@ select {
   border-radius: 10px;
   padding: 12px 14px;
   margin-bottom: 12px;
+  min-height: 122px;
+  display: flex;
+  flex-direction: column;
 }
 
 .move-card-top {
@@ -804,6 +813,7 @@ select {
   align-items: center;
   gap: 8px;
   margin-bottom: 8px;
+  min-height: 28px;
 }
 
 .move-card-title {
@@ -813,6 +823,8 @@ select {
 
 .move-card-eval {
   margin-left: auto;
+  min-width: 56px;
+  text-align: center;
   font-size: 13px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;

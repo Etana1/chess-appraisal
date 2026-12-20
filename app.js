@@ -604,10 +604,17 @@
     el.moveListBody.innerHTML = "";
     el.moveListBody.appendChild(frag);
 
-    // Keep active move visible in scroll container
+    // Keep active move visible INSIDE the move list container only (never scroll the outer page)
     const activeBtn = el.moveListBody.querySelector(".move-btn.active");
-    if (activeBtn) {
-      activeBtn.scrollIntoView({ block: "nearest" });
+    const wrap = el.moveListBody.closest(".movelist-wrap");
+    if (activeBtn && wrap) {
+      const btnTop = activeBtn.offsetTop;
+      const btnBottom = btnTop + activeBtn.offsetHeight;
+      if (btnTop < wrap.scrollTop + 28) {
+        wrap.scrollTop = Math.max(0, btnTop - 28);
+      } else if (btnBottom > wrap.scrollTop + wrap.clientHeight) {
+        wrap.scrollTop = btnBottom - wrap.clientHeight + 4;
+      }
     }
   }
 
