@@ -365,10 +365,9 @@
   function renderEvalBar() {
     const rawEval = state.posAnalyses[state.currentPly]?.eval || null;
     const whitePct = MoveClassifier.evalToBarPercent(rawEval);
-    const label = rawEval ? MoveClassifier.formatEval(rawEval) : "0.0";
+    const label = rawEval ? MoveClassifier.formatEvalBar(rawEval) : "0.0";
     const whiteAhead = !rawEval || MoveClassifier.evalToWhiteCp(rawEval) >= 0;
 
-    // Flip bar fill orientation if board is flipped? Usually keep White bottom unless flipped.
     el.evalFillWhite.style.height = `${whitePct}%`;
     el.evalLabelTop.textContent = whiteAhead ? "" : label;
     el.evalLabelBottom.textContent = whiteAhead ? label : "";
@@ -519,7 +518,7 @@
         dot.setAttribute("cy", p.y.toFixed(1));
         dot.setAttribute("r", "3.2");
         dot.setAttribute("fill", MoveClassifier.RATING_META[rating].color);
-        dot.setAttribute("stroke", "#0b1220");
+        dot.setAttribute("stroke", "#181818");
         dot.setAttribute("stroke-width", "1");
         el.graphDots.appendChild(dot);
       }
@@ -644,7 +643,8 @@
       if (!loadGameFromInput({ autoAnalyze: false })) return;
     }
 
-    const depth = Number(el.depthSelect.value) || 14;
+    const depth = Number(el.depthSelect.value) || 12;
+    const maxMoveTimeMs = depth <= 8 ? 500 : depth <= 12 ? 1200 : 3000;
     state.analyzing = true;
     state.cancelRequested = false;
 
@@ -663,13 +663,38 @@
     try {
       await state.engine.init();
       const totalPos = state.positions.length;
+      const fenCache = new Map();
 
       for (let i = 0; i < totalPos; i++) {
         if (state.cancelRequested) break;
 
         const pos = state.positions[i];
         setStatus(`Analyzing position <strong>${i + 1} / ${totalPos}</strong> at depth ${depth}...`);
-        const result = await state.engine.analyzePosition(pos.fen, depth);
+
+        let result;
+        const posChess = new Chess(pos.fen);
+        if (posChess.in_checkmate()) {
+          // Side to move is checkmated, so the opposite color won
+          const winner = posChess.turn() === "w" ? "b" : "w";
+          result = {
+            bestMove: null,
+            eval: { type: "mate", value: winner === "w" ? 1 : -1 },
+            secondEval: null,
+            pv: []
+          };
+        } else if (posChess.in_stalemate() || posChess.in_draw()) {
+          result = {
+            bestMove: null,
+            eval: { type: "cp", value: 0 },
+            secondEval: null,
+            pv: []
+          };
+        } else if (fenCache.has(pos.fen)) {
+          result = fenCache.get(pos.fen);
+        } else {
+          result = await state.engine.analyzePosition(pos.fen, depth, maxMoveTimeMs);
+          fenCache.set(pos.fen, result);
+        }
         if (state.cancelRequested) break;
 
         state.posAnalyses[i] = result;

@@ -43,6 +43,7 @@ window.StockfishEngine = (() => {
           const line = String(e.data || "");
           for (const fn of this.listeners) fn(line);
           if (line.includes("uciok")) {
+            this.worker.postMessage("setoption name Hash value 32");
             this.worker.postMessage("setoption name MultiPV value 2");
             this.worker.postMessage("isready");
           } else if (line.includes("readyok") && !this.ready) {
@@ -87,7 +88,7 @@ window.StockfishEngine = (() => {
      * Analyze a single FEN position at the given depth using MultiPV 2.
      * Returns evals normalized to WHITE's perspective.
      */
-    analyzePosition(fen, depth) {
+    analyzePosition(fen, depth, maxMoveTimeMs = 1800) {
       if (!this.worker || !this.ready) {
         return Promise.reject(new Error("Stockfish is not initialized."));
       }
@@ -165,7 +166,7 @@ window.StockfishEngine = (() => {
 
         this.listeners.add(onLine);
         this.worker.postMessage(`position fen ${fen}`);
-        this.worker.postMessage(`go depth ${depth}`);
+        this.worker.postMessage(`go depth ${depth} movetime ${maxMoveTimeMs}`);
       });
     }
   }

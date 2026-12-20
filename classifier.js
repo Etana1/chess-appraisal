@@ -39,18 +39,34 @@ window.MoveClassifier = (() => {
       return ev.value > 0 ? `M${ev.value}` : `-M${Math.abs(ev.value)}`;
     }
     const pawns = ev.value / 100;
+    const abs = Math.abs(pawns);
     const sign = pawns > 0 ? "+" : "";
+    if (abs >= 10) return `${sign}${Math.round(pawns)}`;
     return `${sign}${pawns.toFixed(1)}`;
   }
 
-  // White's eval bar fill percentage [3..97] so both sides remain readable
+  // Compact eval label for the narrow vertical eval bar
+  function formatEvalBar(ev) {
+    if (!ev) return "0.0";
+    if (ev.type === "mate") {
+      if (ev.value === 0) return "#";
+      return ev.value > 0 ? `M${ev.value}` : `-M${Math.abs(ev.value)}`;
+    }
+    const pawns = ev.value / 100;
+    const abs = Math.abs(pawns);
+    const sign = pawns > 0 ? "" : "-";
+    if (abs >= 10) return `${sign}${Math.min(99, Math.round(abs))}`;
+    return `${sign}${abs.toFixed(1)}`;
+  }
+
+  // White's eval bar fill percentage: 100% on White mate, 0% on Black mate
   function evalToBarPercent(ev) {
     if (!ev) return 50;
     if (ev.type === "mate") {
-      return ev.value > 0 ? 97 : 3;
+      return ev.value > 0 ? 100 : 0;
     }
     const wp = cpToWinPercent(ev.value);
-    return Math.max(3, Math.min(97, wp));
+    return Math.max(4, Math.min(96, wp));
   }
 
   // Chess.com-style per-move accuracy % from win% loss
@@ -196,6 +212,7 @@ window.MoveClassifier = (() => {
     cpToWinPercent,
     evalToWhiteCp,
     formatEval,
+    formatEvalBar,
     evalToBarPercent,
     classifyMove
   };
