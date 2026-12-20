@@ -19,6 +19,8 @@
     positions: [], // [{ fen, move: verbose|null, san, ply, analysis: null | {...} }]
     posAnalyses: [], // Stockfish raw eval per position index (0..N)
     currentPly: 0,
+    prevPly: 0,
+    animateMove: null, // [{ from, to }] when stepping 1 move forward/backward
     flipped: false,
     analyzing: false,
     cancelRequested: false,
@@ -308,6 +310,46 @@
 
     el.board.appendChild(frag);
     renderArrowAndBadge(pos);
+
+    // Smooth piece glide animation (no teleporting on single-move steps)
+    if (state.animateMove && state.animateMove.length > 0) {
+      const pairs = state.animateMove;
+      state.animateMove = null;
+      const sqEls = new Map();
+      el.board.querySelectorAll(".square[data-square]").forEach((sq) => {
+        sqEls.set(sq.dataset.square, sq);
+      });
+
+      const animatedSvgs = [];
+      for (const { from, to } of pairs) {
+        const fromEl = sqEls.get(from);
+        const toEl = sqEls.get(to);
+        const pieceEl = toEl ? toEl.querySelector(".piece-svg") : null;
+        if (!fromEl || !toEl || !pieceEl) continue;
+
+        const r1 = fromEl.getBoundingClientRect();
+        const r2 = toEl.getBoundingClientRect();
+        const dx = r1.left - r2.left;
+        const dy = r1.top - r2.top;
+        if (dx === 0 && dy === 0) continue;
+
+        pieceEl.style.transition = "none";
+        pieceEl.style.transform = `translate(${dx}px, ${dy}px)`;
+        pieceEl.classList.add("piece-animating");
+        animatedSvgs.push(pieceEl);
+      }
+
+      if (animatedSvgs.length > 0) {
+        // Force reflow so starting transform is committed before animating to (0, 0)
+        void el.board.offsetWidth;
+        requestAnimationFrame(() => {
+          for (const pieceEl of animatedSvgs) {
+            pieceEl.style.transition = "transform 190ms cubic-bezier(0.22, 1, 0.36, 1)";
+            pieceEl.style.transform = "translate(0px, 0px)";
+          }
+        });
+      }
+    }
   }
 
   function renderArrowAndBadge(pos) {
@@ -592,13 +634,36 @@
   }
 
   // --- Navigation ---
+  function getMoveAnimationPairs(move, reverse = false) {
+    if (!move) return [];
+    const pairs = [{ from: reverse ? move.to : move.from, to: reverse ? move.from : move.to }];
+    // Also slide the rook smoothly on castling
+    const flags = move.flags || "";
+    if (flags.includes("k") || flags.includes("q")) {
+      const rank = move.color === "w" ? "1" : "8";
+      const rFrom = flags.includes("k") ? `h${rank}` : `a${rank}`;
+      const rTo = flags.includes("k") ? `f${rank}` : `d${rank}`;
+      pairs.push({ from: reverse ? rTo : rFrom, to: reverse ? rFrom : rTo });
+    }
+    return pairs;
+  }
+
   function goToPly(ply, playSound = false) {
     const maxPly = Math.max(0, state.positions.length - 1);
     const nextPly = Math.max(0, Math.min(maxPly, ply));
-    const movedForward = nextPly > state.currentPly;
+    const diff = nextPly - state.currentPly;
+
+    state.animateMove = null;
+    if (diff === 1) {
+      state.animateMove = getMoveAnimationPairs(state.positions[nextPly]?.move, false);
+    } else if (diff === -1) {
+      state.animateMove = getMoveAnimationPairs(state.positions[state.currentPly]?.move, true);
+    }
+
+    state.prevPly = state.currentPly;
     state.currentPly = nextPly;
 
-    if (playSound && movedForward && state.positions[nextPly]?.move) {
+    if (playSound && diff > 0 && state.positions[nextPly]?.move) {
       ChessSound.playForMove(state.positions[nextPly].move);
     }
 
