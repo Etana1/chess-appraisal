@@ -141,10 +141,11 @@ window.MoveClassifier = (() => {
     return Math.max(4, Math.min(96, wp));
   }
 
-  // Chess.com-style per-move accuracy % from win% loss
+  // Realistic Chess.com-calibrated per-move accuracy % from win% loss
+  // (0 loss -> 100%, 2 -> ~86%, 5 -> ~69%, 10 -> ~47%, 20 -> ~22%)
   function moveAccuracyFromWinLoss(winLoss) {
     const loss = Math.max(0, winLoss);
-    const acc = 103.1668 * Math.exp(-0.04354 * loss) - 3.1669;
+    const acc = 100 * Math.exp(-0.075 * loss);
     return Math.max(0, Math.min(100, acc));
   }
 

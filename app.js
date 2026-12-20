@@ -674,12 +674,22 @@
     const accs = [];
     for (let i = 1; i < state.positions.length; i++) {
       const p = state.positions[i];
-      if (p.move?.color === color && p.analysis && Number.isFinite(p.analysis.accuracy)) {
+      if (
+        p.move?.color === color &&
+        p.analysis &&
+        p.analysis.rating !== "book" &&
+        Number.isFinite(p.analysis.accuracy)
+      ) {
         accs.push(p.analysis.accuracy);
       }
     }
     if (accs.length === 0) return null;
-    return accs.reduce((a, b) => a + b, 0) / accs.length;
+
+    // Blend arithmetic mean & harmonic mean (like Chess.com / Lichess)
+    // so blunders and mistakes aren't masked by routine moves.
+    const arithMean = accs.reduce((a, b) => a + b, 0) / accs.length;
+    const harmonicMean = accs.length / accs.reduce((sum, a) => sum + 1 / Math.max(5, a), 0);
+    return 0.6 * arithMean + 0.4 * harmonicMean;
   }
 
   function renderSummary() {
