@@ -10,7 +10,8 @@
 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7
 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0`;
 
-  const RATING_ORDER = ["brilliant", "great", "best", "excellent", "good", "ok", "mistake", "blunder"];
+  const STANDARD_START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+  const RATING_ORDER = ["brilliant", "great", "book", "best", "excellent", "good", "ok", "mistake", "blunder"];
   const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
 
   // State
@@ -451,7 +452,7 @@
     }
 
     // Best-move arrow overlay when the played move wasn't Stockfish's #1 choice
-    if (bestMoveUci && !isBestMove && rating !== "brilliant") {
+    if (bestMoveUci && !isBestMove && rating !== "brilliant" && rating !== "book") {
       drawBoardArrow(
         el.arrowGroup,
         bestMoveUci.slice(0, 2),
@@ -928,7 +929,7 @@
     }
 
     const depth = Number(el.depthSelect.value) || 12;
-    const maxMoveTimeMs = depth <= 8 ? 500 : depth <= 12 ? 1200 : 3000;
+    const maxMoveTimeMs = depth <= 8 ? 500 : depth <= 12 ? 1200 : depth <= 16 ? 3000 : 6000;
     state.analyzing = true;
     state.cancelRequested = false;
 
@@ -950,6 +951,16 @@
       const tasks = [];
       let completedCount = 0;
 
+      const isStandardStart = state.startFen === STANDARD_START_FEN;
+      const getBookOpening = (moveIdx) => {
+        if (!isStandardStart || !window.OpeningBook || moveIdx < 1) return null;
+        const prefixSans = [];
+        for (let j = 1; j <= moveIdx; j++) {
+          prefixSans.push(state.positions[j].san);
+        }
+        return window.OpeningBook.lookup(prefixSans);
+      };
+
       const classifyPair = (moveIdx) => {
         if (moveIdx < 1 || moveIdx >= totalPos) return;
         const prevRes = state.posAnalyses[moveIdx - 1];
@@ -958,6 +969,7 @@
 
         const pos = state.positions[moveIdx];
         const prevFen = state.positions[moveIdx - 1].fen;
+        const bookOpening = getBookOpening(moveIdx);
         const cls = MoveClassifier.classifyMove({
           color: pos.move.color,
           beforeFen: prevFen,
@@ -965,7 +977,8 @@
           beforeEval: prevRes.eval,
           secondEval: prevRes.secondEval,
           afterEval: currRes.eval,
-          bestMoveUci: prevRes.bestMove
+          bestMoveUci: prevRes.bestMove,
+          bookOpening
         });
 
         pos.analysis = {

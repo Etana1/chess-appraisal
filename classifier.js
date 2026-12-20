@@ -3,12 +3,13 @@ window.MoveClassifier = (() => {
   const RATING_META = {
     brilliant: { label: "Brilliant", symbol: "!!", color: "#2dd4bf", chip: "chip-brilliant", order: 0 },
     great:     { label: "Great",     symbol: "!",  color: "#3b82f6", chip: "chip-great",     order: 1 },
-    best:      { label: "Best",      symbol: "★",  color: "#22c55e", chip: "chip-best",      order: 2 },
-    excellent: { label: "Excellent", symbol: "✔",  color: "#86efac", chip: "chip-excellent", order: 3 },
-    good:      { label: "Good",      symbol: "○",  color: "#a3e635", chip: "chip-good",      order: 4 },
-    ok:        { label: "OK",        symbol: "~",  color: "#94a3b8", chip: "chip-ok",        order: 5 },
-    mistake:   { label: "Mistake",   symbol: "?",  color: "#f59e0b", chip: "chip-mistake",   order: 6 },
-    blunder:   { label: "Blunder",   symbol: "??", color: "#ef4444", chip: "chip-blunder",   order: 7 }
+    book:      { label: "Book",      symbol: "📖", color: "#d6a56d", chip: "chip-book",      order: 2 },
+    best:      { label: "Best",      symbol: "★",  color: "#22c55e", chip: "chip-best",      order: 3 },
+    excellent: { label: "Excellent", symbol: "✔",  color: "#86efac", chip: "chip-excellent", order: 4 },
+    good:      { label: "Good",      symbol: "○",  color: "#a3e635", chip: "chip-good",      order: 5 },
+    ok:        { label: "OK",        symbol: "~",  color: "#94a3b8", chip: "chip-ok",        order: 6 },
+    mistake:   { label: "Mistake",   symbol: "?",  color: "#f59e0b", chip: "chip-mistake",   order: 7 },
+    blunder:   { label: "Blunder",   symbol: "??", color: "#ef4444", chip: "chip-blunder",   order: 8 }
   };
 
   const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
@@ -133,7 +134,7 @@ window.MoveClassifier = (() => {
    * @param {Object} params.afterEval - White-POV eval after move { type, value }
    * @param {string} params.bestMoveUci - Best move UCI string from beforeEval (e.g. "e2e4")
    */
-  function classifyMove({ color, beforeFen, move, beforeEval, secondEval, afterEval, bestMoveUci }) {
+  function classifyMove({ color, beforeFen, move, beforeEval, secondEval, afterEval, bestMoveUci, bookOpening = null }) {
     const sign = color === "w" ? 1 : -1;
     const beforeCpForSide = evalToWhiteCp(beforeEval) * sign;
     const afterCpForSide = evalToWhiteCp(afterEval) * sign;
@@ -143,6 +144,21 @@ window.MoveClassifier = (() => {
     const winBefore = cpToWinPercent(beforeCpForSide);
     const winAfter = cpToWinPercent(afterCpForSide);
     const winLoss = Math.max(0, winBefore - winAfter);
+
+    if (bookOpening) {
+      return {
+        rating: "book",
+        meta: RATING_META.book,
+        winBefore,
+        winAfter,
+        winLoss: 0,
+        accuracy: 100,
+        isBestMove: true,
+        bookOpening,
+        note: `Book move — ${bookOpening}.`
+      };
+    }
+
     const accuracy = isBestMove ? 100 : moveAccuracyFromWinLoss(winLoss);
 
     let gapToSecond = 0;

@@ -14,6 +14,7 @@
   /* Rating colors */
   --r-brilliant: #2dd4bf;
   --r-great: #3b82f6;
+  --r-book: #d6a56d;
   --r-best: #22c55e;
   --r-excellent: #86efac;
   --r-good: #a3e635;
@@ -884,6 +885,7 @@ select {
 .chip-idle      { background: #383838; color: #e2e8f0; }
 .chip-brilliant { background: var(--r-brilliant); color: #042f2e; }
 .chip-great     { background: var(--r-great); color: #eff6ff; }
+.chip-book      { background: var(--r-book); color: #2b1806; }
 .chip-best      { background: var(--r-best); color: #052e16; }
 .chip-excellent { background: var(--r-excellent); color: #052e16; }
 .chip-good      { background: var(--r-good); color: #1a2e05; }
