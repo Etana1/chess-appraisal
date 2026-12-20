@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Chess Appraisal — Stockfish Game Review</title>
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body data-board-theme="green">
   <div class="app">
@@ -19,6 +19,11 @@
       </div>
 
       <div class="topbar-controls">
+        <div class="external-links" aria-label="Chess sites">
+          <a class="ext-link" href="https://www.chess.com" target="_blank" rel="noopener noreferrer">Chess.com ↗</a>
+          <a class="ext-link" href="https://lichess.org" target="_blank" rel="noopener noreferrer">Lichess.org ↗</a>
+        </div>
+
         <div class="control-group" role="group" aria-label="Board theme">
           <span class="control-label">Board</span>
           <div class="theme-switcher">
@@ -53,7 +58,7 @@
         <label class="field-label" for="pgnInput">Paste PGN or move list</label>
         <textarea
           id="pgnInput"
-          rows="7"
+          rows="4"
           placeholder="Example:&#10;1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. b4 Bxb4 5. c3 Ba5..."
           spellcheck="false"
         ></textarea>
@@ -146,8 +151,12 @@
                 <marker id="bestArrowHead" markerWidth="4" markerHeight="4" refX="2.2" refY="2" orient="auto">
                   <path d="M0,0 L4,2 L0,4 Z" fill="rgba(52, 211, 153, 0.92)" />
                 </marker>
+                <marker id="userArrowHead" markerWidth="4" markerHeight="4" refX="2.2" refY="2" orient="auto">
+                  <path d="M0,0 L4,2 L0,4 Z" fill="rgba(245, 158, 11, 0.92)" />
+                </marker>
               </defs>
               <g id="arrowGroup"></g>
+              <g id="userArrowGroup"></g>
             </svg>
             <div id="badgeLayer" class="badge-layer" aria-hidden="true"></div>
           </div>
@@ -168,7 +177,7 @@
           <button id="flipBtn" class="nav-btn flip-btn" title="Flip board (F)" aria-label="Flip board">⇅ Flip</button>
         </div>
 
-        <div class="keyboard-hint">Tip: Use ← → arrow keys to step moves, ↑ ↓ to jump, F to flip board.</div>
+        <div class="keyboard-hint">← → step moves • Click piece to test moves • Right-click drag for arrows • F to flip</div>
       </section>
 
       <!-- Right Panel: Eval Graph, Active Move Card & Move List -->
@@ -188,6 +197,10 @@
           <p id="moveCardDetail" class="move-card-detail">
             Load a game and run Stockfish analysis to see move-by-move ratings.
           </p>
+          <div id="exploreBar" class="explore-bar hidden">
+            <span id="exploreLabel">Exploring variation</span>
+            <button id="returnGameBtn" class="return-btn" type="button">↩ Return to game</button>
+          </div>
         </div>
 
         <!-- Clickable Evaluation Graph -->
@@ -231,10 +244,10 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 
   <!-- App Modules -->
-  <script src="pieces.js?v=4"></script>
-  <script src="sound.js?v=4"></script>
-  <script src="classifier.js?v=4"></script>
-  <script src="engine.js?v=4"></script>
-  <script src="app.js?v=4"></script>
+  <script src="pieces.js?v=6"></script>
+  <script src="sound.js?v=6"></script>
+  <script src="classifier.js?v=6"></script>
+  <script src="engine.js?v=6"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

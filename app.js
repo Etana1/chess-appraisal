@@ -26,7 +26,18 @@
     cancelRequested: false,
     headers: { White: "White", Black: "Black" },
     loadedSignature: "",
-    engine: new StockfishEngine.Engine()
+    engine: new StockfishEngine.Engine(),
+
+    // Click-to-move exploration ("what-if" variation)
+    selectedSquare: null,
+    legalMovesForSelected: [],
+    explore: null, // { basePly, fen, move, san, beforeFen, beforeResult, afterResult, analysis, evaluating, line }
+    exploreRequestId: 0,
+
+    // Right-click snapping arrows & highlights (stored by algebraic square)
+    userArrows: [], // [{ from, to }]
+    userHighlights: new Set(),
+    rightDownSquare: null
   };
 
   // DOM Elements
@@ -62,6 +73,7 @@
 
     board: document.getElementById("board"),
     arrowGroup: document.getElementById("arrowGroup"),
+    userArrowGroup: document.getElementById("userArrowGroup"),
     badgeLayer: document.getElementById("badgeLayer"),
 
     firstBtn: document.getElementById("firstBtn"),
@@ -75,6 +87,9 @@
     moveCardTitle: document.getElementById("moveCardTitle"),
     moveCardEval: document.getElementById("moveCardEval"),
     moveCardDetail: document.getElementById("moveCardDetail"),
+    exploreBar: document.getElementById("exploreBar"),
+    exploreLabel: document.getElementById("exploreLabel"),
+    returnGameBtn: document.getElementById("returnGameBtn"),
 
     evalGraph: document.getElementById("evalGraph"),
     graphAreaWhite: document.getElementById("graphAreaWhite"),
@@ -253,12 +268,27 @@
     el.bottomPlayerMeta.textContent = state.flipped ? bText : wText;
   }
 
+  function getActivePosition() {
+    if (state.explore) return state.explore;
+    return state.positions[state.currentPly] || {
+      ply: 0,
+      fen: state.startFen,
+      move: null,
+      san: null,
+      analysis: null
+    };
+  }
+
   function renderBoard() {
-    const pos = state.positions[state.currentPly];
-    const chess = new Chess(pos ? pos.fen : state.startFen);
+    const pos = getActivePosition();
+    const chess = new Chess(pos.fen);
     const boardArr = chess.board();
-    const lastMove = pos ? pos.move : null;
+    const lastMove = pos.move;
     const inCheckSq = chess.in_check() ? findKingSquare(chess, chess.turn()) : null;
+    const legalTargets = new Map();
+    for (const lm of state.legalMovesForSelected) {
+      legalTargets.set(lm.to, Boolean(lm.captured) || lm.flags.includes("e"));
+    }
 
     el.board.innerHTML = "";
     const frag = document.createDocumentFragment();
@@ -278,6 +308,12 @@
         if (lastMove && (lastMove.from === sqName || lastMove.to === sqName)) {
           sqDiv.classList.add("last-move");
         }
+        if (state.selectedSquare === sqName) {
+          sqDiv.classList.add("selected");
+        }
+        if (state.userHighlights.has(sqName)) {
+          sqDiv.classList.add("user-highlight");
+        }
         if (inCheckSq === sqName) {
           sqDiv.classList.add("in-check");
         }
@@ -288,6 +324,13 @@
           if (window.CHESS_PIECES[key]) {
             sqDiv.innerHTML = window.CHESS_PIECES[key];
           }
+        }
+
+        // Legal destination dots / capture rings
+        if (legalTargets.has(sqName)) {
+          const marker = document.createElement("span");
+          marker.className = legalTargets.get(sqName) ? "legal-ring" : "legal-dot";
+          sqDiv.appendChild(marker);
         }
 
         // Coordinates along left and bottom edges
@@ -352,9 +395,43 @@
     }
   }
 
+  function drawBoardArrow(group, from, to, color, markerId, width = 16) {
+    const a = squareToCoords(from);
+    const b = squareToCoords(to);
+    const x1 = (a.col + 0.5) * 100;
+    const y1 = (a.row + 0.5) * 100;
+    const x2 = (b.col + 0.5) * 100;
+    const y2 = (b.row + 0.5) * 100;
+
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy) || 1;
+    const endX = x2 - (dx / len) * 18;
+    const endY = y2 - (dy / len) * 18;
+
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    line.setAttribute("x1", x1);
+    line.setAttribute("y1", y1);
+    line.setAttribute("x2", endX);
+    line.setAttribute("y2", endY);
+    line.setAttribute("stroke", color);
+    line.setAttribute("stroke-width", String(width));
+    line.setAttribute("stroke-linecap", "round");
+    line.setAttribute("marker-end", `url(#${markerId})`);
+    group.appendChild(line);
+  }
+
+  function renderUserArrows() {
+    el.userArrowGroup.innerHTML = "";
+    for (const arrow of state.userArrows) {
+      drawBoardArrow(el.userArrowGroup, arrow.from, arrow.to, "rgba(245, 158, 11, 0.88)", "userArrowHead", 15);
+    }
+  }
+
   function renderArrowAndBadge(pos) {
     el.arrowGroup.innerHTML = "";
     el.badgeLayer.innerHTML = "";
+    renderUserArrows();
 
     if (!pos || !pos.move || !pos.analysis) return;
 
@@ -375,37 +452,21 @@
 
     // Best-move arrow overlay when the played move wasn't Stockfish's #1 choice
     if (bestMoveUci && !isBestMove && rating !== "brilliant") {
-      const from = bestMoveUci.slice(0, 2);
-      const to = bestMoveUci.slice(2, 4);
-      const a = squareToCoords(from);
-      const b = squareToCoords(to);
-      const x1 = (a.col + 0.5) * 100;
-      const y1 = (a.row + 0.5) * 100;
-      const x2 = (b.col + 0.5) * 100;
-      const y2 = (b.row + 0.5) * 100;
-
-      // Shorten arrow tip slightly so arrowhead sits cleanly inside destination square
-      const dx = x2 - x1;
-      const dy = y2 - y1;
-      const len = Math.hypot(dx, dy) || 1;
-      const endX = x2 - (dx / len) * 18;
-      const endY = y2 - (dy / len) * 18;
-
-      const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-      line.setAttribute("x1", x1);
-      line.setAttribute("y1", y1);
-      line.setAttribute("x2", endX);
-      line.setAttribute("y2", endY);
-      line.setAttribute("stroke", "rgba(52, 211, 153, 0.88)");
-      line.setAttribute("stroke-width", "16");
-      line.setAttribute("stroke-linecap", "round");
-      line.setAttribute("marker-end", "url(#bestArrowHead)");
-      el.arrowGroup.appendChild(line);
+      drawBoardArrow(
+        el.arrowGroup,
+        bestMoveUci.slice(0, 2),
+        bestMoveUci.slice(2, 4),
+        "rgba(52, 211, 153, 0.88)",
+        "bestArrowHead",
+        16
+      );
     }
   }
 
   function renderEvalBar() {
-    const rawEval = state.posAnalyses[state.currentPly]?.eval || null;
+    const rawEval = state.explore
+      ? (state.explore.afterResult?.eval || state.explore.beforeResult?.eval || null)
+      : (state.posAnalyses[state.currentPly]?.eval || null);
     const whitePct = MoveClassifier.evalToBarPercent(rawEval);
     const label = rawEval ? MoveClassifier.formatEvalBar(rawEval) : "0.0";
     const whiteAhead = !rawEval || MoveClassifier.evalToWhiteCp(rawEval) >= 0;
@@ -416,6 +477,35 @@
   }
 
   function renderMoveCard() {
+    if (state.explore) {
+      const ex = state.explore;
+      el.exploreBar.classList.remove("hidden");
+      el.exploreLabel.textContent = `Testing line: ${ex.line.join(" ")}`;
+      el.moveCardTitle.textContent = ex.san;
+      const rawEval = ex.afterResult?.eval || null;
+      el.moveCardEval.textContent = ex.evaluating ? "..." : (rawEval ? MoveClassifier.formatEval(rawEval) : "—");
+
+      if (ex.evaluating || !ex.analysis) {
+        el.moveCardBadge.className = "rating-chip chip-idle";
+        el.moveCardBadge.textContent = "Checking";
+        el.moveCardDetail.textContent = "Stockfish is appraising your move...";
+        return;
+      }
+
+      const { meta, note, bestMoveSan, isBestMove, winLoss } = ex.analysis;
+      el.moveCardBadge.className = `rating-chip ${meta.chip}`;
+      el.moveCardBadge.textContent = `${meta.symbol} ${meta.label}`;
+      let detail = note;
+      if (!isBestMove && bestMoveSan) {
+        detail += ` Best was ${bestMoveSan}`;
+        if (winLoss >= 1) detail += ` (−${winLoss.toFixed(1)}% win chance).`;
+        else detail += ".";
+      }
+      el.moveCardDetail.textContent = detail;
+      return;
+    }
+
+    el.exploreBar.classList.add("hidden");
     const pos = state.positions[state.currentPly];
     const total = Math.max(0, state.positions.length - 1);
     el.moveCounter.textContent = `Move ${state.currentPly} / ${total}`;
@@ -648,16 +738,137 @@
     return pairs;
   }
 
+  function clearBoardOverlays() {
+    state.selectedSquare = null;
+    state.legalMovesForSelected = [];
+    state.userArrows = [];
+    state.userHighlights.clear();
+  }
+
+  function exitExploreMode() {
+    state.exploreRequestId++;
+    state.explore = null;
+    clearBoardOverlays();
+  }
+
+  async function appraiseExploreMove(exploreObj, reqId) {
+    try {
+      const depth = Math.min(12, Number(el.depthSelect.value) || 12);
+      const maxMoveTimeMs = 1000;
+      await state.engine.init(2);
+      if (state.exploreRequestId !== reqId) return;
+
+      const evalOne = async (fen) => {
+        const c = new Chess(fen);
+        if (c.in_checkmate()) {
+          const winner = c.turn() === "w" ? "b" : "w";
+          return { bestMove: null, eval: { type: "mate", value: winner === "w" ? 1 : -1 }, secondEval: null, pv: [] };
+        }
+        if (c.in_stalemate() || c.in_draw()) {
+          return { bestMove: null, eval: { type: "cp", value: 0 }, secondEval: null, pv: [] };
+        }
+        return new Promise((resolve, reject) => {
+          state.engine.analyzeBatch([{ index: 0, fen }], depth, maxMoveTimeMs, {
+            isCancelled: () => state.exploreRequestId !== reqId,
+            onResult: (_idx, res) => resolve(res)
+          }).then(() => {
+            if (state.exploreRequestId !== reqId) reject(new Error("superseded"));
+          }).catch(reject);
+        });
+      };
+
+      const beforeResult = exploreObj.beforeResult || await evalOne(exploreObj.beforeFen);
+      if (state.exploreRequestId !== reqId) return;
+      exploreObj.beforeResult = beforeResult;
+
+      const afterResult = await evalOne(exploreObj.fen);
+      if (state.exploreRequestId !== reqId) return;
+      exploreObj.afterResult = afterResult;
+
+      const cls = MoveClassifier.classifyMove({
+        color: exploreObj.move.color,
+        beforeFen: exploreObj.beforeFen,
+        move: exploreObj.move,
+        beforeEval: beforeResult.eval,
+        secondEval: beforeResult.secondEval,
+        afterEval: afterResult.eval,
+        bestMoveUci: beforeResult.bestMove
+      });
+
+      exploreObj.analysis = {
+        ...cls,
+        bestMoveUci: beforeResult.bestMove,
+        bestMoveSan: uciToSan(exploreObj.beforeFen, beforeResult.bestMove)
+      };
+      exploreObj.evaluating = false;
+      renderAll();
+    } catch (err) {
+      if (state.exploreRequestId !== reqId) return;
+      exploreObj.evaluating = false;
+      renderAll();
+    }
+  }
+
+  function tryPlayExploreMove(from, to) {
+    const active = getActivePosition();
+    const chess = new Chess(active.fen);
+    const move = chess.move({ from, to, promotion: "q" });
+    if (!move) return false;
+
+    const prevLine = state.explore ? state.explore.line.slice() : [];
+    const basePly = state.explore ? state.explore.basePly : state.currentPly;
+    const knownBeforeResult = state.explore
+      ? state.explore.afterResult
+      : (state.posAnalyses[state.currentPly] || null);
+
+    state.selectedSquare = null;
+    state.legalMovesForSelected = [];
+    state.userArrows = [];
+    state.userHighlights.clear();
+    state.animateMove = getMoveAnimationPairs(move, false);
+
+    const reqId = ++state.exploreRequestId;
+    const exploreObj = {
+      basePly,
+      fen: chess.fen(),
+      move,
+      san: move.san,
+      beforeFen: active.fen,
+      beforeResult: knownBeforeResult,
+      afterResult: null,
+      analysis: null,
+      evaluating: true,
+      line: [...prevLine, move.san]
+    };
+
+    state.explore = exploreObj;
+    ChessSound.playForMove(move);
+    renderAll();
+
+    // Only appraise interactively when the main batch analysis isn't actively busy
+    if (!state.analyzing) {
+      appraiseExploreMove(exploreObj, reqId);
+    } else {
+      exploreObj.evaluating = false;
+      renderAll();
+    }
+    return true;
+  }
+
   function goToPly(ply, playSound = false) {
     const maxPly = Math.max(0, state.positions.length - 1);
     const nextPly = Math.max(0, Math.min(maxPly, ply));
-    const diff = nextPly - state.currentPly;
+    const wasExploring = Boolean(state.explore);
+    exitExploreMode();
 
+    const diff = nextPly - state.currentPly;
     state.animateMove = null;
-    if (diff === 1) {
-      state.animateMove = getMoveAnimationPairs(state.positions[nextPly]?.move, false);
-    } else if (diff === -1) {
-      state.animateMove = getMoveAnimationPairs(state.positions[state.currentPly]?.move, true);
+    if (!wasExploring) {
+      if (diff === 1) {
+        state.animateMove = getMoveAnimationPairs(state.positions[nextPly]?.move, false);
+      } else if (diff === -1) {
+        state.animateMove = getMoveAnimationPairs(state.positions[state.currentPly]?.move, true);
+      }
     }
 
     state.prevPly = state.currentPly;
@@ -679,6 +890,7 @@
     }
 
     try {
+      exitExploreMode();
       const parsed = parseGameInput(el.pgnInput.value, el.fenInput.value);
       state.startFen = parsed.startFen;
       state.positions = parsed.positions;
@@ -887,6 +1099,89 @@
   el.flipBtn.addEventListener("click", () => {
     state.flipped = !state.flipped;
     renderAll();
+  });
+
+  el.returnGameBtn.addEventListener("click", () => {
+    const base = state.explore ? state.explore.basePly : state.currentPly;
+    exitExploreMode();
+    state.currentPly = base;
+    renderAll();
+  });
+
+  // Board interactions: Left-click to select/move & show legal dots; Right-click drag for snapping arrows
+  el.board.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  el.board.addEventListener("mousedown", (e) => {
+    const sqEl = e.target.closest(".square[data-square]");
+    if (!sqEl) return;
+    const sq = sqEl.dataset.square;
+
+    if (e.button === 2) {
+      e.preventDefault();
+      state.rightDownSquare = sq;
+    }
+  });
+
+  el.board.addEventListener("mouseup", (e) => {
+    const sqEl = e.target.closest(".square[data-square]");
+    if (!sqEl) {
+      state.rightDownSquare = null;
+      return;
+    }
+    const sq = sqEl.dataset.square;
+
+    if (e.button === 2) {
+      e.preventDefault();
+      const fromSq = state.rightDownSquare;
+      state.rightDownSquare = null;
+      if (!fromSq) return;
+
+      if (fromSq === sq) {
+        if (state.userHighlights.has(sq)) state.userHighlights.delete(sq);
+        else state.userHighlights.add(sq);
+      } else {
+        const existingIdx = state.userArrows.findIndex((a) => a.from === fromSq && a.to === sq);
+        if (existingIdx >= 0) state.userArrows.splice(existingIdx, 1);
+        else state.userArrows.push({ from: fromSq, to: sq });
+      }
+      renderBoard();
+      return;
+    }
+
+    if (e.button === 0) {
+      // Clear user-drawn arrows/highlights on left-click
+      if (state.userArrows.length > 0 || state.userHighlights.size > 0) {
+        state.userArrows = [];
+        state.userHighlights.clear();
+      }
+
+      // If clicking a legal target square for the selected piece, play the move!
+      if (state.selectedSquare && state.legalMovesForSelected.some((m) => m.to === sq)) {
+        tryPlayExploreMove(state.selectedSquare, sq);
+        return;
+      }
+
+      // Clicking the already selected square deselects it
+      if (state.selectedSquare === sq) {
+        state.selectedSquare = null;
+        state.legalMovesForSelected = [];
+        renderBoard();
+        return;
+      }
+
+      // Otherwise select a piece belonging to the side to move and show all legal destinations
+      const active = getActivePosition();
+      const chess = new Chess(active.fen);
+      const piece = chess.get(sq);
+      if (piece && piece.color === chess.turn()) {
+        state.selectedSquare = sq;
+        state.legalMovesForSelected = chess.moves({ square: sq, verbose: true });
+      } else {
+        state.selectedSquare = null;
+        state.legalMovesForSelected = [];
+      }
+      renderBoard();
+    }
   });
 
   el.themeBtns.forEach((btn) => {
