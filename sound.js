@@ -60,9 +60,49 @@ window.ChessSound = (() => {
     }
   }
 
+  // Preload custom brilliant.mp3 if placed next to index.html
+  let brilliantAudio = null;
+  function getBrilliantAudio() {
+    if (!brilliantAudio) {
+      brilliantAudio = new Audio("brilliant.mp3");
+      brilliantAudio.preload = "auto";
+      brilliantAudio.volume = 0.8;
+    }
+    return brilliantAudio;
+  }
+
+  function playBrilliantSynth() {
+    // Fallback sparkling chime if brilliant.mp3 is missing or fails to load
+    const notes = [
+      { freq: 659.25, delay: 0.00, duration: 0.34, gain: 0.11 }, // E5
+      { freq: 830.61, delay: 0.06, duration: 0.38, gain: 0.11 }, // G#5
+      { freq: 987.77, delay: 0.12, duration: 0.42, gain: 0.12 }, // B5
+      { freq: 1318.51, delay: 0.19, duration: 0.55, gain: 0.13 } // E6
+    ];
+    for (const n of notes) {
+      playTone({ freq: n.freq, duration: n.duration, type: "sine", gain: n.gain, delay: n.delay });
+      playTone({ freq: n.freq * 2, duration: n.duration * 0.65, type: "triangle", gain: n.gain * 0.25, delay: n.delay });
+    }
+  }
+
+  function playBrilliant() {
+    if (!enabled) return;
+    try {
+      const audio = getBrilliantAudio();
+      audio.currentTime = 0;
+      const p = audio.play();
+      if (p && typeof p.catch === "function") {
+        p.catch(() => playBrilliantSynth());
+      }
+    } catch {
+      playBrilliantSynth();
+    }
+  }
+
   return {
     setEnabled(val) { enabled = Boolean(val); },
     isEnabled() { return enabled; },
-    playForMove
+    playForMove,
+    playBrilliant
   };
 })();

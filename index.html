@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Chess Appraisal — Stockfish Game Review</title>
-  <link rel="stylesheet" href="styles.css?v=10" />
+  <link rel="stylesheet" href="styles.css?v=12" />
 </head>
 <body data-board-theme="green">
   <div class="app">
@@ -55,11 +55,11 @@
           <button id="sampleGameBtn" class="link-btn" type="button">Load Sample Game</button>
         </div>
 
-        <label class="field-label" for="pgnInput">Paste PGN or move list</label>
+        <label class="field-label" for="pgnInput">Paste PGN, move list, or Lichess / Chess.com link</label>
         <textarea
           id="pgnInput"
           rows="4"
-          placeholder="Example:&#10;1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. b4 Bxb4 5. c3 Ba5..."
+          placeholder="Paste PGN, moves (1. e4 e5...), or a game URL:&#10;https://lichess.org/abcdefgh"
           spellcheck="false"
         ></textarea>
 
@@ -105,11 +105,17 @@
           <h3>Review Summary</h3>
           <div class="accuracy-row">
             <div class="accuracy-pill white-pill">
-              <span class="acc-side">White</span>
+              <div class="acc-stack">
+                <span class="acc-side">White</span>
+                <span id="whiteGameRating" class="acc-rating">Est. —</span>
+              </div>
               <span id="whiteAccuracy" class="acc-value">—</span>
             </div>
             <div class="accuracy-pill black-pill">
-              <span class="acc-side">Black</span>
+              <div class="acc-stack">
+                <span class="acc-side">Black</span>
+                <span id="blackGameRating" class="acc-rating">Est. —</span>
+              </div>
               <span id="blackAccuracy" class="acc-value">—</span>
             </div>
           </div>
@@ -245,11 +251,11 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 
   <!-- App Modules -->
-  <script src="pieces.js?v=10"></script>
-  <script src="sound.js?v=10"></script>
-  <script src="openings.js?v=10"></script>
-  <script src="classifier.js?v=10"></script>
-  <script src="engine.js?v=10"></script>
-  <script src="app.js?v=10"></script>
+  <script src="pieces.js?v=12"></script>
+  <script src="sound.js?v=12"></script>
+  <script src="openings.js?v=12"></script>
+  <script src="classifier.js?v=12"></script>
+  <script src="engine.js?v=12"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>

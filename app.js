@@ -59,6 +59,8 @@
     summaryCard: document.getElementById("summaryCard"),
     whiteAccuracy: document.getElementById("whiteAccuracy"),
     blackAccuracy: document.getElementById("blackAccuracy"),
+    whiteGameRating: document.getElementById("whiteGameRating"),
+    blackGameRating: document.getElementById("blackGameRating"),
     breakdownBody: document.getElementById("breakdownBody"),
 
     topPlayerDot: document.getElementById("topPlayerDot"),
@@ -692,6 +694,26 @@
     return 0.6 * arithMean + 0.4 * harmonicMean;
   }
 
+  function getAveragePlayerElo() {
+    const wElo = Number(state.headers.WhiteElo);
+    const bElo = Number(state.headers.BlackElo);
+    const hasW = Number.isFinite(wElo) && wElo > 0;
+    const hasB = Number.isFinite(bElo) && bElo > 0;
+    if (hasW && hasB) return (wElo + bElo) / 2;
+    if (hasW) return wElo;
+    if (hasB) return bElo;
+    return 1200; // Default baseline when PGN has no Elo headers
+  }
+
+  function countRatedMoves(color) {
+    let n = 0;
+    for (let i = 1; i < state.positions.length; i++) {
+      const p = state.positions[i];
+      if (p.move?.color === color && p.analysis && p.analysis.rating !== "book") n++;
+    }
+    return n;
+  }
+
   function renderSummary() {
     const hasAnyAnalysis = state.positions.some((p) => p.analysis);
     el.summaryCard.classList.toggle("hidden", !hasAnyAnalysis);
@@ -701,6 +723,12 @@
     const bAcc = computeSideAccuracy("b");
     el.whiteAccuracy.textContent = wAcc !== null ? `${wAcc.toFixed(1)}%` : "—";
     el.blackAccuracy.textContent = bAcc !== null ? `${bAcc.toFixed(1)}%` : "—";
+
+    const avgElo = getAveragePlayerElo();
+    const wRating = MoveClassifier.estimateGameRating(wAcc, avgElo, countRatedMoves("w"));
+    const bRating = MoveClassifier.estimateGameRating(bAcc, avgElo, countRatedMoves("b"));
+    if (el.whiteGameRating) el.whiteGameRating.textContent = wRating !== null ? `Est. ${wRating}` : "Est. —";
+    if (el.blackGameRating) el.blackGameRating.textContent = bRating !== null ? `Est. ${bRating}` : "Est. —";
 
     const counts = {};
     for (const r of RATING_ORDER) counts[r] = { w: 0, b: 0 };
@@ -819,6 +847,9 @@
         bestMoveSan: uciToSan(exploreObj.beforeFen, beforeResult.bestMove)
       };
       exploreObj.evaluating = false;
+      if (cls.rating === "brilliant") {
+        ChessSound.playBrilliant();
+      }
       renderAll();
     } catch (err) {
       if (state.exploreRequestId !== reqId) return;
@@ -893,14 +924,71 @@
     state.currentPly = nextPly;
 
     if (playSound && diff > 0 && state.positions[nextPly]?.move) {
-      ChessSound.playForMove(state.positions[nextPly].move);
+      const targetPos = state.positions[nextPly];
+      ChessSound.playForMove(targetPos.move);
+      if (targetPos.analysis?.rating === "brilliant") {
+        ChessSound.playBrilliant();
+      }
     }
 
     renderAll();
   }
 
+  // --- URL Import (Lichess & Chess.com) ---
+  function detectGameUrl(raw) {
+    const text = (raw || "").trim();
+    if (!text || /\s/.test(text)) return null;
+
+    // Lichess: https://lichess.org/abcdefgh or /abcdefgh1234 or /abcdefgh/black
+    const lichessMatch = text.match(/^https?:\/\/(?:www\.)?lichess\.org\/([A-Za-z0-9]{8})(?:[A-Za-z0-9]{4})?(?:[/?#].*)?$/i);
+    if (lichessMatch) {
+      return { site: "lichess", id: lichessMatch[1] };
+    }
+
+    // Chess.com: https://www.chess.com/game/live/123456 or /game/daily/123456 or /live/game/123456
+    const chessComMatch = text.match(/^https?:\/\/(?:www\.)?chess\.com\/(?:game\/(live|daily)|(live|daily)\/game)\/(\d+)/i);
+    if (chessComMatch) {
+      return { site: "chesscom", mode: (chessComMatch[1] || chessComMatch[2]).toLowerCase(), id: chessComMatch[3] };
+    }
+
+    return null;
+  }
+
+  async function fetchGamePgnFromUrl(urlInfo) {
+    if (urlInfo.site === "lichess") {
+      const apiUrl = `https://lichess.org/game/export/${urlInfo.id}?clocks=false&evals=false`;
+      const res = await fetch(apiUrl, { headers: { Accept: "application/x-chess-pgn" } });
+      if (!res.ok) {
+        throw new Error(`Could not load Lichess game (${res.status}). Check that the game is public.`);
+      }
+      const pgn = await res.text();
+      if (!pgn || !pgn.trim()) throw new Error("Lichess returned an empty game.");
+      return pgn.trim();
+    }
+
+    if (urlInfo.site === "chesscom") {
+      const apiUrl = `https://www.chess.com/callback/${urlInfo.mode}/game/${urlInfo.id}`;
+      try {
+        const res = await fetch(apiUrl);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (data?.game?.pgn) return String(data.game.pgn).trim();
+        if (data?.game?.moveList) {
+          throw new Error("Chess.com returned encoded moves without PGN. On Chess.com, click Share → PGN and paste it here.");
+        }
+        throw new Error("No PGN found in Chess.com response.");
+      } catch (err) {
+        throw new Error(
+          `Chess.com blocked direct link import in the browser (${err.message || "CORS"}). On Chess.com, click Share → PGN and paste the moves here!`
+        );
+      }
+    }
+
+    throw new Error("Unsupported game link.");
+  }
+
   // --- Actions ---
-  function loadGameFromInput({ autoAnalyze = false } = {}) {
+  async function loadGameFromInput({ autoAnalyze = false } = {}) {
     showError("");
     if (state.analyzing) {
       state.cancelRequested = true;
@@ -908,6 +996,13 @@
     }
 
     try {
+      const urlInfo = detectGameUrl(el.pgnInput.value);
+      if (urlInfo) {
+        setStatus(`Fetching game from <strong>${urlInfo.site === "lichess" ? "Lichess" : "Chess.com"}</strong>...`);
+        const fetchedPgn = await fetchGamePgnFromUrl(urlInfo);
+        el.pgnInput.value = fetchedPgn;
+      }
+
       exitExploreMode();
       const parsed = parseGameInput(el.pgnInput.value, el.fenInput.value);
       state.startFen = parsed.startFen;
@@ -935,7 +1030,7 @@
     showError("");
     // If no game loaded or user changed the input text since loading, load first
     if (state.positions.length <= 1) {
-      if (!loadGameFromInput({ autoAnalyze: false })) return;
+      if (!(await loadGameFromInput({ autoAnalyze: false }))) return;
     }
 
     const depth = Number(el.depthSelect.value) || 12;
@@ -1107,10 +1202,10 @@
   });
 
   el.loadGameBtn.addEventListener("click", () => loadGameFromInput({ autoAnalyze: false }));
-  el.analyzeBtn.addEventListener("click", () => {
+  el.analyzeBtn.addEventListener("click", async () => {
     const sig = `${el.pgnInput.value.trim()}|${el.fenInput.value.trim()}`;
     if (state.positions.length <= 1 || sig !== state.loadedSignature) {
-      loadGameFromInput({ autoAnalyze: true });
+      await loadGameFromInput({ autoAnalyze: true });
     } else {
       startAnalysis();
     }

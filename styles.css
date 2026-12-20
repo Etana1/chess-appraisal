@@ -464,10 +464,23 @@ select {
   color: #f8fafc;
 }
 
+.acc-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
 .acc-side {
   font-size: 11px;
   font-weight: 600;
   opacity: 0.78;
+}
+
+.acc-rating {
+  font-size: 10px;
+  font-weight: 600;
+  opacity: 0.65;
+  font-variant-numeric: tabular-nums;
 }
 
 .acc-value {

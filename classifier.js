@@ -141,12 +141,28 @@ window.MoveClassifier = (() => {
     return Math.max(4, Math.min(96, wp));
   }
 
-  // Realistic Chess.com-calibrated per-move accuracy % from win% loss
-  // (0 loss -> 100%, 2 -> ~86%, 5 -> ~69%, 10 -> ~47%, 20 -> ~22%)
+  // Exact per-move accuracy % formula from win% difference:
+  // 103.1668 * exp(-0.04354 * win_diff) - 3.1669
   function moveAccuracyFromWinLoss(winLoss) {
     const loss = Math.max(0, winLoss);
-    const acc = 100 * Math.exp(-0.075 * loss);
+    const acc = 103.1668 * Math.exp(-0.04354 * loss) - 3.1669;
     return Math.max(0, Math.min(100, acc));
+  }
+
+  /**
+   * Estimate a player's Game Rating anchored to the average Elo of both players.
+   * Uses short-game confidence damping so brief games don't produce inflated ratings.
+   */
+  function estimateGameRating(accuracy, avgElo, numRatedMoves) {
+    if (!Number.isFinite(accuracy) || numRatedMoves <= 0) return null;
+    const baseElo = Number.isFinite(avgElo) ? avgElo : 1200;
+    // Map accuracy relative to ~75% baseline to an Elo offset
+    // e.g. 90% -> +~420, 75% -> 0, 55% -> -~480
+    const rawOffset = (accuracy - 75) * 26;
+    // Anchor tightly to avgElo on short games (reaches full confidence at ~20 rated moves)
+    const confidence = Math.min(1, numRatedMoves / 20);
+    const rating = baseElo + rawOffset * confidence;
+    return Math.max(100, Math.min(3500, Math.round(rating / 10) * 10));
   }
 
   function materialBalanceFor(chess, color) {
@@ -305,6 +321,7 @@ window.MoveClassifier = (() => {
     formatEval,
     formatEvalBar,
     evalToBarPercent,
+    estimateGameRating,
     classifyMove
   };
 })();
