@@ -29,10 +29,10 @@
     loadedSignature: "",
     engine: new StockfishEngine.Engine(),
 
-    // Click-to-move exploration ("what-if" variation)
+    // Click-to-move exploration ("what-if" variation stack)
     selectedSquare: null,
     legalMovesForSelected: [],
-    explore: null, // { basePly, fen, move, san, beforeFen, beforeResult, afterResult, analysis, evaluating, line }
+    explore: null, // { basePly, steps: [{ fen, move, san, beforeFen, beforeResult, afterResult, analysis, evaluating }], index }
     exploreRequestId: 0,
 
     // Right-click snapping arrows & highlights (stored by algebraic square)
@@ -271,8 +271,14 @@
     el.bottomPlayerMeta.textContent = state.flipped ? bText : wText;
   }
 
+  function getCurrentExploreStep() {
+    if (!state.explore || state.explore.index < 0) return null;
+    return state.explore.steps[state.explore.index] || null;
+  }
+
   function getActivePosition() {
-    if (state.explore) return state.explore;
+    const exStep = getCurrentExploreStep();
+    if (exStep) return exStep;
     return state.positions[state.currentPly] || {
       ply: 0,
       fen: state.startFen,
@@ -467,8 +473,9 @@
   }
 
   function renderEvalBar() {
-    const rawEval = state.explore
-      ? (state.explore.afterResult?.eval || state.explore.beforeResult?.eval || null)
+    const exStep = getCurrentExploreStep();
+    const rawEval = exStep
+      ? (exStep.afterResult?.eval || exStep.beforeResult?.eval || null)
       : (state.posAnalyses[state.currentPly]?.eval || null);
     const whitePct = MoveClassifier.evalToBarPercent(rawEval);
     const label = rawEval ? MoveClassifier.formatEvalBar(rawEval) : "0.0";
@@ -480,22 +487,39 @@
   }
 
   function renderMoveCard() {
-    if (state.explore) {
-      const ex = state.explore;
+    const exStep = getCurrentExploreStep();
+    if (exStep) {
       el.exploreBar.classList.remove("hidden");
-      el.exploreLabel.textContent = `Testing line: ${ex.line.join(" ")}`;
-      el.moveCardTitle.textContent = ex.san;
-      const rawEval = ex.afterResult?.eval || null;
-      el.moveCardEval.textContent = ex.evaluating ? "..." : (rawEval ? MoveClassifier.formatEval(rawEval) : "—");
+      const stepHtml = state.explore.steps.map((s, idx) => {
+        const cls = idx === state.explore.index
+          ? "explore-step current"
+          : idx > state.explore.index
+            ? "explore-step future"
+            : "explore-step";
+        return `<span class="${cls}">${s.san}</span>`;
+      }).join(" ");
+      el.exploreLabel.innerHTML = `Test line: ${stepHtml}`;
+      el.moveCardTitle.textContent = exStep.san;
+      const rawEval = exStep.afterResult?.eval || null;
+      el.moveCardEval.textContent = exStep.evaluating ? "..." : (rawEval ? MoveClassifier.formatEval(rawEval) : "—");
 
-      if (ex.evaluating || !ex.analysis) {
+      if (exStep.evaluating) {
         el.moveCardBadge.className = "rating-chip chip-idle";
         el.moveCardBadge.textContent = "Checking";
         el.moveCardDetail.textContent = "Stockfish is appraising your move...";
         return;
       }
 
-      const { meta, note, bestMoveSan, isBestMove, winLoss } = ex.analysis;
+      if (!exStep.analysis) {
+        el.moveCardBadge.className = "rating-chip chip-idle";
+        el.moveCardBadge.textContent = "Unrated";
+        el.moveCardDetail.textContent = state.analyzing
+          ? "Wait for main game analysis to finish to appraise test moves."
+          : "No evaluation available yet for this move.";
+        return;
+      }
+
+      const { meta, note, bestMoveSan, isBestMove, winLoss } = exStep.analysis;
       el.moveCardBadge.className = `rating-chip ${meta.chip}`;
       el.moveCardBadge.innerHTML = `${meta.iconSvg || ""}<span>${meta.label}</span>`;
       let detail = note;
@@ -752,10 +776,21 @@
 
   function updatePlaybackButtons() {
     const maxPly = Math.max(0, state.positions.length - 1);
-    el.firstBtn.disabled = state.currentPly <= 0;
-    el.prevBtn.disabled = state.currentPly <= 0;
-    el.nextBtn.disabled = state.currentPly >= maxPly;
-    el.lastBtn.disabled = state.currentPly >= maxPly;
+    const inExplore = Boolean(state.explore);
+    if (inExplore) {
+      el.firstBtn.disabled = false;
+      el.prevBtn.disabled = false;
+      el.nextBtn.disabled = state.explore.index >= state.explore.steps.length - 1;
+      el.lastBtn.disabled = state.explore.index >= state.explore.steps.length - 1;
+    } else {
+      el.firstBtn.disabled = state.currentPly <= 0;
+      el.prevBtn.disabled = state.currentPly <= 0;
+      el.nextBtn.disabled = state.currentPly >= maxPly;
+      el.lastBtn.disabled = state.currentPly >= maxPly;
+    }
+    if (el.returnGameBtn) {
+      el.returnGameBtn.disabled = !inExplore;
+    }
   }
 
   function renderAll() {
@@ -846,8 +881,9 @@
         bestMoveUci: beforeResult.bestMove,
         bestMoveSan: uciToSan(exploreObj.beforeFen, beforeResult.bestMove)
       };
+      if (state.exploreRequestId !== reqId) return;
       exploreObj.evaluating = false;
-      if (cls.rating === "brilliant") {
+      if (cls.rating === "brilliant" && getCurrentExploreStep() === exploreObj) {
         ChessSound.playBrilliant();
       }
       renderAll();
@@ -864,10 +900,9 @@
     const move = chess.move({ from, to, promotion: "q" });
     if (!move) return false;
 
-    const prevLine = state.explore ? state.explore.line.slice() : [];
-    const basePly = state.explore ? state.explore.basePly : state.currentPly;
-    const knownBeforeResult = state.explore
-      ? state.explore.afterResult
+    const currentExStep = getCurrentExploreStep();
+    const knownBeforeResult = currentExStep
+      ? currentExStep.afterResult
       : (state.posAnalyses[state.currentPly] || null);
 
     state.selectedSquare = null;
@@ -877,8 +912,7 @@
     state.animateMove = getMoveAnimationPairs(move, false);
 
     const reqId = ++state.exploreRequestId;
-    const exploreObj = {
-      basePly,
+    const newStep = {
       fen: chess.fen(),
       move,
       san: move.san,
@@ -886,22 +920,106 @@
       beforeResult: knownBeforeResult,
       afterResult: null,
       analysis: null,
-      evaluating: true,
-      line: [...prevLine, move.san]
+      evaluating: true
     };
 
-    state.explore = exploreObj;
+    if (state.explore) {
+      // Cancel any in-flight test move eval so workers don't collide
+      for (const s of state.explore.steps) {
+        if (s.evaluating) s.evaluating = false;
+      }
+      state.engine.stopCurrent();
+      // Truncate any undone future steps and push the new move
+      state.explore.steps = state.explore.steps.slice(0, state.explore.index + 1);
+      state.explore.steps.push(newStep);
+      state.explore.index = state.explore.steps.length - 1;
+    } else {
+      state.explore = {
+        basePly: state.currentPly,
+        steps: [newStep],
+        index: 0
+      };
+    }
+
     ChessSound.playForMove(move);
     renderAll();
 
     // Only appraise interactively when the main batch analysis isn't actively busy
     if (!state.analyzing) {
-      appraiseExploreMove(exploreObj, reqId);
+      appraiseExploreMove(newStep, reqId);
     } else {
-      exploreObj.evaluating = false;
+      newStep.evaluating = false;
       renderAll();
     }
     return true;
+  }
+
+  function stepExplore(delta, playSound = false) {
+    if (!state.explore) return false;
+    const { basePly, steps, index } = state.explore;
+
+    if (delta === -1) {
+      const currentStep = steps[index];
+      state.selectedSquare = null;
+      state.legalMovesForSelected = [];
+      state.userArrows = [];
+      state.userHighlights.clear();
+      state.animateMove = getMoveAnimationPairs(currentStep?.move, true);
+
+      if (index === 0) {
+        // Returning back past the first test move wipes the test line cleanly
+        state.exploreRequestId++;
+        state.explore = null;
+        state.currentPly = basePly;
+      } else {
+        state.explore.index = index - 1;
+        const targetStep = state.explore.steps[state.explore.index];
+        if (targetStep && !targetStep.analysis && !targetStep.evaluating && !state.analyzing) {
+          targetStep.evaluating = true;
+          const reqId = ++state.exploreRequestId;
+          state.engine.stopCurrent();
+          appraiseExploreMove(targetStep, reqId);
+        }
+      }
+      renderAll();
+      return true;
+    }
+
+    if (delta === 1) {
+      if (index >= steps.length - 1) return true;
+      const nextStep = steps[index + 1];
+      state.selectedSquare = null;
+      state.legalMovesForSelected = [];
+      state.userArrows = [];
+      state.userHighlights.clear();
+      state.explore.index = index + 1;
+      state.animateMove = getMoveAnimationPairs(nextStep?.move, false);
+
+      if (playSound && nextStep?.move) {
+        ChessSound.playForMove(nextStep.move);
+        if (nextStep.analysis?.rating === "brilliant") {
+          ChessSound.playBrilliant();
+        }
+      }
+      if (nextStep && !nextStep.analysis && !nextStep.evaluating && !state.analyzing) {
+        nextStep.evaluating = true;
+        const reqId = ++state.exploreRequestId;
+        state.engine.stopCurrent();
+        appraiseExploreMove(nextStep, reqId);
+      }
+      renderAll();
+      return true;
+    }
+
+    return false;
+  }
+
+  function returnToMainGame() {
+    if (!state.explore) return;
+    const base = state.explore.basePly;
+    exitExploreMode();
+    state.currentPly = base;
+    renderAll();
   }
 
   function goToPly(ply, playSound = false) {
@@ -1216,10 +1334,30 @@
     state.engine.stopCurrent();
   });
 
-  el.firstBtn.addEventListener("click", () => goToPly(0));
-  el.prevBtn.addEventListener("click", () => goToPly(state.currentPly - 1));
-  el.nextBtn.addEventListener("click", () => goToPly(state.currentPly + 1, true));
-  el.lastBtn.addEventListener("click", () => goToPly(state.positions.length - 1, true));
+  el.firstBtn.addEventListener("click", () => {
+    if (state.explore) returnToMainGame();
+    else goToPly(0);
+  });
+  el.prevBtn.addEventListener("click", () => {
+    if (state.explore) stepExplore(-1);
+    else goToPly(state.currentPly - 1);
+  });
+  el.nextBtn.addEventListener("click", () => {
+    if (state.explore) stepExplore(1, true);
+    else goToPly(state.currentPly + 1, true);
+  });
+  el.lastBtn.addEventListener("click", () => {
+    if (state.explore) {
+      const targetIdx = state.explore.steps.length - 1;
+      if (state.explore.index < targetIdx) {
+        state.explore.index = targetIdx;
+        clearBoardOverlays();
+        renderAll();
+      }
+    } else {
+      goToPly(state.positions.length - 1, true);
+    }
+  });
 
   el.flipBtn.addEventListener("click", () => {
     state.flipped = !state.flipped;
@@ -1227,10 +1365,7 @@
   });
 
   el.returnGameBtn.addEventListener("click", () => {
-    const base = state.explore ? state.explore.basePly : state.currentPly;
-    exitExploreMode();
-    state.currentPly = base;
-    renderAll();
+    returnToMainGame();
   });
 
   // Board interactions: Left-click to select/move & show legal dots; Right-click drag for snapping arrows
@@ -1333,16 +1468,28 @@
 
     if (e.key === "ArrowLeft") {
       e.preventDefault();
-      goToPly(state.currentPly - 1);
+      if (state.explore) stepExplore(-1);
+      else goToPly(state.currentPly - 1);
     } else if (e.key === "ArrowRight") {
       e.preventDefault();
-      goToPly(state.currentPly + 1, true);
+      if (state.explore) stepExplore(1, true);
+      else goToPly(state.currentPly + 1, true);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      goToPly(0);
+      if (state.explore) returnToMainGame();
+      else goToPly(0);
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
-      goToPly(state.positions.length - 1, true);
+      if (state.explore) {
+        const targetIdx = state.explore.steps.length - 1;
+        if (state.explore.index < targetIdx) {
+          state.explore.index = targetIdx;
+          clearBoardOverlays();
+          renderAll();
+        }
+      } else {
+        goToPly(state.positions.length - 1, true);
+      }
     } else if (e.key.toLowerCase() === "f") {
       state.flipped = !state.flipped;
       renderAll();

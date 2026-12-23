@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Chess Appraisal — Stockfish Game Review</title>
-  <link rel="stylesheet" href="styles.css?v=12" />
+  <link rel="stylesheet" href="styles.css?v=13" />
 </head>
 <body data-board-theme="green">
   <div class="app">
@@ -182,6 +182,7 @@
           <button id="nextBtn" class="nav-btn" title="Next move (Right arrow)" aria-label="Next move">▶</button>
           <button id="lastBtn" class="nav-btn" title="End of game (Down arrow)" aria-label="Go to end">⏭</button>
           <button id="flipBtn" class="nav-btn flip-btn" title="Flip board (F)" aria-label="Flip board">⇅ Flip</button>
+          <button id="returnGameBtn" class="nav-btn return-nav-btn" title="Return to game (exit test line)" aria-label="Return to game" disabled>↩ Return</button>
         </div>
 
         <div class="keyboard-hint">← → step moves • Click piece to test moves • Right-click drag for arrows • F to flip</div>
@@ -206,7 +207,6 @@
           </p>
           <div id="exploreBar" class="explore-bar hidden">
             <span id="exploreLabel">Exploring variation</span>
-            <button id="returnGameBtn" class="return-btn" type="button">↩ Return to game</button>
           </div>
         </div>
 
@@ -251,11 +251,11 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 
   <!-- App Modules -->
-  <script src="pieces.js?v=12"></script>
-  <script src="sound.js?v=12"></script>
-  <script src="openings.js?v=12"></script>
-  <script src="classifier.js?v=12"></script>
-  <script src="engine.js?v=12"></script>
-  <script src="app.js?v=12"></script>
+  <script src="pieces.js?v=13"></script>
+  <script src="sound.js?v=13"></script>
+  <script src="openings.js?v=13"></script>
+  <script src="classifier.js?v=13"></script>
+  <script src="engine.js?v=13"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>
